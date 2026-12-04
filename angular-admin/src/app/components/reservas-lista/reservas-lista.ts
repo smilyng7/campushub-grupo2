@@ -17,10 +17,17 @@ export class ReservasLista implements OnInit {
   cargando = signal<boolean>(true);
   error = signal<string>('');
   errorAccion = signal<string>('');
-  actualizandoId = signal<number | null>(null);
+  actualizandoId = signal<number | string | null>(null);
 
   ngOnInit(): void {
     this.cargarReservas();
+  }
+
+  private obtenerMensajeError(err: unknown, fallback: string): string {
+    if (err instanceof Error && err.message) {
+      return err.message;
+    }
+    return fallback;
   }
 
   cargarReservas(): void {
@@ -35,13 +42,13 @@ export class ReservasLista implements OnInit {
       },
       error: (err) => {
         console.error('Error al cargar reservas:', err);
-        this.error.set('No se pudieron cargar las reservas.');
+        this.error.set(this.obtenerMensajeError(err, 'No se pudieron cargar las reservas.'));
         this.cargando.set(false);
       }
     });
   }
 
-  eliminar(id?: number): void {
+  eliminar(id?: number | string): void {
     if (!id) return;
     if (confirm('¿Estás segura de eliminar esta reserva?')) {
       this.reservaService.eliminarReserva(id).subscribe({
@@ -51,7 +58,9 @@ export class ReservasLista implements OnInit {
         },
         error: (err) => {
           console.error('Error al eliminar reserva:', err);
-          this.errorAccion.set('No se pudo eliminar la reserva. Inténtalo nuevamente.');
+          this.errorAccion.set(
+            this.obtenerMensajeError(err, 'No se pudo eliminar la reserva. Inténtalo nuevamente.')
+          );
         }
       });
     }
@@ -70,7 +79,9 @@ export class ReservasLista implements OnInit {
       },
       error: (err) => {
         console.error('Error al actualizar estado de reserva:', err);
-        this.errorAccion.set('No se pudo actualizar la reserva. Inténtalo nuevamente.');
+        this.errorAccion.set(
+          this.obtenerMensajeError(err, 'No se pudo actualizar la reserva. Inténtalo nuevamente.')
+        );
         this.actualizandoId.set(null);
       }
     });

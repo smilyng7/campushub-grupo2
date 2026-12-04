@@ -1,98 +1,102 @@
 import axios from 'axios';
-import { Reserva } from '../../../core-js/modelos.js';
-import { esFecha, esHora } from '../../../core-js/validadores.js';
 
-export const reservasApi = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
-  timeout: 10000,
+const API_URL = 'http://localhost:3000';
+const CLAVE_USUARIO = 'campushub.usuario';
+const CLAVE_TOKEN = 'campushub.token';
+export const EVENTO_SESION_VENCIDA = 'campushub:sesion-vencida';
+
+export function leerTokenGuardado() {
+  const token = localStorage.getItem(CLAVE_TOKEN);
+  if (!token || token === 'undefined' || token === 'null') return null;
+  return token;
+}
+
+export function limpiarSesionGuardada() {
+  localStorage.removeItem(CLAVE_USUARIO);
+  localStorage.removeItem(CLAVE_TOKEN);
+}
+
+export const apiCliente = axios.create({
+  baseURL: API_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
 });
 
-reservasApi.interceptors.response.use(
-  respuesta => respuesta,
-  error => {
-    if (axios.isCancel(error)) return Promise.reject(error);
-    const mensajes = {
-      400: 'Revisa los datos de la reserva.',
-      401: 'Inicia sesión para continuar.',
-      403: 'No tienes permiso para realizar esta operación.',
-      404: 'La reserva o el laboratorio ya no existe. Actualiza la lista.',
-      409: 'El laboratorio ya tiene una reserva en ese horario.',
-      500: 'El servidor tuvo un problema. Inténtalo nuevamente.',
-    };
-    error.message = mensajes[error.response?.status]
-      || (error.response ? 'No se pudo completar la operación.'
-        : 'No se pudo conectar con el API. Comprueba que esté iniciado.');
-    return Promise.reject(error);
+apiCliente.interceptors.request.use(
+  (config) => {
+    const token = leerTokenGuardado();
+    if (token) {
+      config.headers = config.headers ?? {};
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
   },
+  (error) => Promise.reject(error)
 );
 
-export async function listarReservas(usuarioId, signal) {
-  const opciones = { signal };
-  if (usuarioId !== undefined && usuarioId !== null) {
-    opciones.params = { usuarioId };
-  }
-  const { data } = await reservasApi.get('/reservas', opciones);
-  return data;
-}
+apiCliente.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const mensajeServidor = error.response?.data?.error;
 
-export async function listarUsuarios(signal) {
-  const { data } = await reservasApi.get('/usuarios', { signal });
-  return data;
-}
+    if (status === 401) {
+      limpiarSesionGuardada();
+      window.dispatchEvent(new CustomEvent(EVENTO_SESION_VENCIDA));
+      return Promise.reject(
+        new Error(mensajeServidor || 'Tu sesión venció o no es válida. Inicia sesión nuevamente.')
+      );
+    }
+
+    if (status === 403) {
+      return Promise.reject(
+        new Error(mensajeServidor || 'No tienes permisos para realizar esta acción.')
+      );
+    }
+
+    if (status === 409) {
+      return Promise.reject(
+        new Error(mensajeServidor || 'Existe un cruce de horarios o conflicto con la regla de negocio.')
+      );
+    }
+
+    if (status === 400) {
+      return Promise.reject(
+        new Error(mensajeServidor || 'Los datos enviados no son válidos.')
+      );
+    }
+
+    if (status === 404) {
+      return Promise.reject(
+        new Error(mensajeServidor || 'El recurso solicitado no existe.')
+      );
+    }
+
+    return Promise.reject(
+      new Error(mensajeServidor || error.message || 'Error al comunicarse con el servidor.')
+    );
+  }
+);
 
 export async function iniciarSesion(correo, password) {
-  const { data: usuarios } = await reservasApi.get('/usuarios', {
-    params: { correo: correo.trim().toLowerCase() },
-  });
-  const usuario = usuarios.find((cuenta) => cuenta.password === password);
-  if (!usuario) throw new Error('Correo o contraseña incorrectos.');
-  const { id, nombre, codigo, rol } = usuario;
-  return { id, nombre, correo: usuario.correo, codigo, rol };
-}
-
-export async function crearReserva(datos) {
-  // Consultar todas las reservas permite detectar cruces con otros estudiantes.
-  const [{ data: actuales }, { data: laboratorio }] = await Promise.all([
-    reservasApi.get('/reservas'),
-    reservasApi.get(`/laboratorios/${encodeURIComponent(datos.laboratorioId)}`),
-  ]);
-  if (laboratorio.estado !== 'disponible') {
-    throw new Error('El laboratorio ya no está disponible. Actualiza el formulario.');
-  }
-  const nueva = new Reserva({ ...datos, laboratorioId: String(laboratorio.id) });
-  if (!esFecha(datos.fecha) || !esHora(datos.horaInicio) || !esHora(datos.horaFin)
-    || !datos.motivo.trim() || !nueva.esHorarioValido()) {
-    throw new Error('Revisa la fecha, el motivo y el horario de la reserva.');
-  }
-  const hayCruce = actuales.some(otra => otra.estado !== 'rechazada'
-    && nueva.seCruzaCon({ ...otra, laboratorioId: String(otra.laboratorioId) }));
-  if (hayCruce) throw new Error('Este laboratorio ya tiene una reserva en ese horario.');
-  const ultimoCodigo = actuales.reduce((mayor, reserva) => {
-    const numero = Number(reserva.codigo?.replace(/^RES-/, '')) || 0;
-    return Math.max(mayor, numero);
-  }, 0);
-  const { data } = await reservasApi.post('/reservas', {
-    laboratorioId: laboratorio.id,
-    usuarioId: datos.usuarioId,
-    fecha: datos.fecha,
-    horaInicio: datos.horaInicio,
-    horaFin: datos.horaFin,
-    motivo: datos.motivo.trim(),
-    codigo: `RES-${String(ultimoCodigo + 1).padStart(4, '0')}`,
-    estado: datos.estado ?? 'pendiente',
-    creadoEn: new Date().toISOString(),
-  });
+  const { data } = await apiCliente.post('/auth/login', { correo, password });
   return data;
 }
 
-export async function actualizarReserva(id, cambios) {
-  const { data } = await reservasApi.patch(
-    `/reservas/${encodeURIComponent(id)}`,
-    cambios,
-  );
+export async function listarReservasPorUsuario(usuarioId) {
+  const { data } = await apiCliente.get('/reservas', {
+    params: usuarioId ? { usuarioId } : undefined,
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function crearReservaApi(reserva) {
+  const { data } = await apiCliente.post('/reservas', reserva);
   return data;
 }
 
-export async function cancelarReserva(id) {
-  await reservasApi.delete(`/reservas/${encodeURIComponent(id)}`);
+export async function cancelarReservaApi(id) {
+  const { data } = await apiCliente.delete(`/reservas/${id}`);
+  return data;
 }
