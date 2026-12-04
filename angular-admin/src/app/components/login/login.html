@@ -1,0 +1,21 @@
+<section class="container py-4" style="max-width: 30rem">
+  <h1 class="h3 mb-3">Iniciar sesión como administrador</h1>
+  <form [formGroup]="formulario" (ngSubmit)="iniciarSesion()">
+    <div class="mb-3">
+      <label for="correo" class="form-label">Correo institucional</label>
+      <input id="correo" class="form-control" type="email" formControlName="correo"
+        autocomplete="username" required>
+    </div>
+    <div class="mb-3">
+      <label for="password" class="form-label">Contraseña</label>
+      <input id="password" class="form-control" type="password" formControlName="password"
+        autocomplete="current-password" required>
+    </div>
+    @if (error()) {
+      <p class="alert alert-danger" role="alert">{{ error() }}</p>
+    }
+    <button class="btn btn-primary" type="submit" [disabled]="formulario.invalid || enviando()">
+      {{ enviando() ? 'Ingresando…' : 'Iniciar sesión' }}
+    </button>
+  </form>
+</section>

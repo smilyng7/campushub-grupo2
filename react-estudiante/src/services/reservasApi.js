@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'http://localhost:3000';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const CLAVE_USUARIO = 'campushub.usuario';
 const CLAVE_TOKEN = 'campushub.token';
 export const EVENTO_SESION_VENCIDA = 'campushub:sesion-vencida';
@@ -38,12 +38,17 @@ apiCliente.interceptors.request.use(
 apiCliente.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     const status = error.response?.status;
-    const mensajeServidor = error.response?.data?.error;
+    const mensajeServidor = error.response?.data?.mensaje || error.response?.data?.error;
 
     if (status === 401) {
-      limpiarSesionGuardada();
-      window.dispatchEvent(new CustomEvent(EVENTO_SESION_VENCIDA));
+      const tokenActual = leerTokenGuardado();
+      if (error.config?.url !== '/auth/login' && tokenActual
+        && error.config?.headers?.Authorization === `Bearer ${tokenActual}`) {
+        limpiarSesionGuardada();
+        window.dispatchEvent(new CustomEvent(EVENTO_SESION_VENCIDA));
+      }
       return Promise.reject(
         new Error(mensajeServidor || 'Tu sesión venció o no es válida. Inicia sesión nuevamente.')
       );
@@ -84,19 +89,29 @@ export async function iniciarSesion(correo, password) {
   return data;
 }
 
-export async function listarReservasPorUsuario(usuarioId) {
+export async function listarReservas(usuarioId, signal) {
   const { data } = await apiCliente.get('/reservas', {
-    params: usuarioId ? { usuarioId } : undefined,
+    params: usuarioId == null ? undefined : { usuarioId },
+    signal,
   });
   return Array.isArray(data) ? data : [];
 }
 
-export async function crearReservaApi(reserva) {
+export async function crearReserva(reserva) {
   const { data } = await apiCliente.post('/reservas', reserva);
   return data;
 }
 
-export async function cancelarReservaApi(id) {
-  const { data } = await apiCliente.delete(`/reservas/${id}`);
+export async function cancelarReserva(id) {
+  await apiCliente.delete(`/reservas/${encodeURIComponent(id)}`);
+}
+
+export async function actualizarReserva(id, { estado }) {
+  const { data } = await apiCliente.patch(`/reservas/${encodeURIComponent(id)}`, { estado });
+  return data;
+}
+
+export async function listarUsuarios(signal) {
+  const { data } = await apiCliente.get('/usuarios', { signal });
   return data;
 }

@@ -2,6 +2,11 @@ import { leerDb } from '../data/db.js';
 import { perfilPublico } from './auth.controller.js';
 import { HttpError } from '../utils/http.js';
 
+export async function listarUsuarios(req, res) {
+  const db = await leerDb();
+  return res.json(db.usuarios.map(({ id, nombre }) => ({ id, nombre })));
+}
+
 export async function obtenerUsuario(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {

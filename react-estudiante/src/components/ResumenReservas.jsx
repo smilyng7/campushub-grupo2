@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useRequest } from 'alova/client';
 import { obtenerResumen } from '../services/resumenAlova';
 
@@ -7,10 +7,13 @@ export default function ResumenReservas({ usuarioId, revision }) {
     immediate: false,
     force: ({ args }) => Boolean(args[0]),
   });
+  const cargarResumen = useEffectEvent((forzar) => {
+    send(forzar).catch(() => {});
+  });
+
   useEffect(() => {
-    // Al actualizar el historial o cancelar, consultar datos frescos.
-    send(revision > 0).catch(() => {});
-  }, [usuarioId, revision, send]);
+    cargarResumen(revision > 0);
+  }, [usuarioId, revision]);
 
   return (
     <section className="card card-body mb-4" aria-label="Resumen de reservas">

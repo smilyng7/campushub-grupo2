@@ -10,9 +10,10 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const router = inject(Router);
   const token = authService.getToken();
+  const esLogin = req.url === `${API_URL}/auth/login`;
 
   const peticionConToken =
-    token && req.url.startsWith(API_URL)
+    token && !esLogin && req.url.startsWith(`${API_URL}/`)
       ? req.clone({
           setHeaders: {
             Authorization: `Bearer ${token}`,
@@ -23,11 +24,13 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   return next(peticionConToken).pipe(
     catchError((error: HttpErrorResponse) => {
       const mensajeBackend =
-        typeof error.error === 'object' && error.error?.error ? error.error.error : null;
+        error.error?.mensaje || error.error?.error;
 
       if (error.status === 401) {
-        authService.logout();
-        router.navigate(['/login']);
+        if (!esLogin && token === authService.getToken()) {
+          authService.logout();
+          void router.navigate(['/login']);
+        }
         return throwError(
           () => new Error(mensajeBackend || 'Sesión vencida o inválida. Inicia sesión nuevamente.')
         );

@@ -24,6 +24,7 @@ export function obtenerLaboratorioPorId(id, opciones = {}) {
 }
 
 export function obtenerReservasPorLaboratorio(laboratorioId, opciones = {}) {
-  return solicitarJson(`/reservas?laboratorioId=${laboratorioId}`, opciones);
+  const query = new URLSearchParams({ laboratorioId });
+  return solicitarJson(`/reservas/publicas/disponibilidad?${query}`, opciones);
 }
 

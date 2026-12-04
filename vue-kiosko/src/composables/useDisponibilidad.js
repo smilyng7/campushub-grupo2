@@ -21,7 +21,7 @@ export function useDisponibilidad() {
         return respuesta.json();
       };
       const [labs, lista] = await Promise.all([
-        consultar('/laboratorios'), consultar(`/reservas?fecha=${dia}`),
+        consultar('/laboratorios'), consultar(`/reservas/publicas/disponibilidad?fecha=${dia}`),
       ]);
       if (!activo || controller !== solicitud) return;
       laboratorios.value = labs; reservas.value = lista; fecha.value = dia;

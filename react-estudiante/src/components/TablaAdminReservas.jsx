@@ -1,5 +1,5 @@
 export default function TablaAdminReservas({
-  reservas, usuarios, laboratorios, onEdit, onDelete, operando,
+  reservas, usuarios, laboratorios, onCambiarEstado, onDelete, operando,
 }) {
   const usuariosPorId = new Map(usuarios.map((usuario) => [String(usuario.id), usuario]));
   const laboratoriosPorId = new Map(
@@ -46,15 +46,24 @@ export default function TablaAdminReservas({
                 </span>
               </td>
               <td>
-                <div className="d-flex gap-2">
+                <div className="d-flex flex-wrap gap-2">
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-primary"
-                    onClick={() => onEdit(reserva)}
-                    disabled={operando}
-                    aria-label={`Editar ${reserva.codigo}`}
+                    className="btn btn-sm btn-outline-success"
+                    onClick={() => onCambiarEstado(reserva, 'aprobada')}
+                    disabled={operando || reserva.estado === 'aprobada'}
+                    aria-label={`Aprobar ${reserva.codigo}`}
                   >
-                    Editar
+                    Aprobar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    onClick={() => onCambiarEstado(reserva, 'rechazada')}
+                    disabled={operando || reserva.estado === 'rechazada'}
+                    aria-label={`Rechazar ${reserva.codigo}`}
+                  >
+                    Rechazar
                   </button>
                   <button
                     type="button"

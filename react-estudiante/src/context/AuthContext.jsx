@@ -5,6 +5,7 @@ import {
   leerTokenGuardado,
   limpiarSesionGuardada,
 } from '../services/reservasApi';
+import { invalidarResumen } from '../services/resumenAlova';
   
 const AuthContext = createContext(null);
 const CLAVE_USUARIO = 'campushub.usuario';
@@ -28,10 +29,11 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(leerTokenGuardado);
 
   const logout = useCallback(() => {
+    if (usuario) invalidarResumen(usuario.id).catch(() => {});
     limpiarSesionGuardada();
     setUsuario(null);
     setToken(null);
-  }, []);
+  }, [usuario]);
 
   const login = useCallback(async (correo, password) => {
     const respuesta = await iniciarSesion(correo, password);
@@ -58,12 +60,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    const manejarSesionVencida = () => {
-      logout();
-    };
-
-    window.addEventListener(EVENTO_SESION_VENCIDA, manejarSesionVencida);
-    return () => window.removeEventListener(EVENTO_SESION_VENCIDA, manejarSesionVencida);
+    window.addEventListener(EVENTO_SESION_VENCIDA, logout);
+    return () => window.removeEventListener(EVENTO_SESION_VENCIDA, logout);
   }, [logout]);
 
   const value = useMemo(

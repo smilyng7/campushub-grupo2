@@ -1,15 +1,17 @@
-import { createAlova } from 'alova';
+import { createAlova, invalidateCache } from 'alova';
 import fetchAdapter from 'alova/fetch';
+import ReactHook from 'alova/react';
+import { reservasPorEstado } from '../../../core-js/estadisticas.js';
 import {
+  API_URL,
   EVENTO_SESION_VENCIDA,
   leerTokenGuardado,
   limpiarSesionGuardada,
 } from './reservasApi';
 
-const API_URL = 'http://localhost:3000';
-
-export const alovaResumen = createAlova({
+const alovaResumen = createAlova({
   baseURL: API_URL,
+  statesHook: ReactHook,
   requestAdapter: fetchAdapter(),
   beforeRequest(method) {
     const token = leerTokenGuardado();
@@ -18,12 +20,15 @@ export const alovaResumen = createAlova({
       method.config.headers.Authorization = `Bearer ${token}`;
     }
   },
-  responded: async (response) => {
+  responded: async (response, method) => {
     const payload = await response.json().catch(() => ({}));
 
     if (response.status === 401) {
-      limpiarSesionGuardada();
-      window.dispatchEvent(new CustomEvent(EVENTO_SESION_VENCIDA));
+      const tokenActual = leerTokenGuardado();
+      if (tokenActual && method.config.headers?.Authorization === `Bearer ${tokenActual}`) {
+        limpiarSesionGuardada();
+        window.dispatchEvent(new CustomEvent(EVENTO_SESION_VENCIDA));
+      }
       throw new Error(payload.error || 'Tu sesión venció. Vuelve a iniciar sesión.');
     }
 
@@ -35,27 +40,14 @@ export const alovaResumen = createAlova({
   },
 });
 
-export function obtenerResumenReservasMethod(usuarioId) {
+export function obtenerResumen(usuarioId) {
   return alovaResumen.Get('/reservas', {
-    params: usuarioId ? { usuarioId } : undefined,
-    localCache: {
-      expire: 60 * 1000,
-    },
+    params: { usuarioId },
+    cacheFor: 30000,
+    transform: reservasPorEstado,
   });
 }
 
-export function obtenerResumen(usuarioId) {
-  const method = obtenerResumenReservasMethod(usuarioId);
-  return method.then((reservas) => {
-    const lista = Array.isArray(reservas) ? reservas : [];
-    return lista.reduce(
-      (acc, reserva) => {
-        if (reserva.estado === 'aprobada') acc.aprobada += 1;
-        else if (reserva.estado === 'rechazada') acc.rechazada += 1;
-        else acc.pendiente += 1;
-        return acc;
-      },
-      { pendiente: 0, aprobada: 0, rechazada: 0 }
-    );
-  });
+export function invalidarResumen(usuarioId) {
+  return invalidateCache(obtenerResumen(usuarioId));
 }

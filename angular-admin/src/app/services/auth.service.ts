@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 
@@ -23,17 +23,20 @@ const CLAVE_USUARIO = 'campushub.admin.usuario';
   providedIn: 'root',
 })
 export class AuthService {
+  private readonly sesion = signal(this.estaAutenticado());
+  readonly sesionActiva = this.sesion.asReadonly();
+
   constructor(private http: HttpClient) {}
 
   login(correo: string, password: string): Observable<RespuestaLogin> {
     return this.http.post<RespuestaLogin>(`${API_URL}/auth/login`, { correo, password }).pipe(
       tap((respuesta) => {
-        if (respuesta?.token) {
-          localStorage.setItem(CLAVE_TOKEN, respuesta.token);
+        if (!respuesta?.token || respuesta.usuario?.rol !== 'admin') {
+          throw new Error('El panel requiere una cuenta de administrador.');
         }
-        if (respuesta?.usuario) {
-          localStorage.setItem(CLAVE_USUARIO, JSON.stringify(respuesta.usuario));
-        }
+        localStorage.setItem(CLAVE_TOKEN, respuesta.token);
+        localStorage.setItem(CLAVE_USUARIO, JSON.stringify(respuesta.usuario));
+        this.sesion.set(true);
       })
     );
   }
@@ -41,6 +44,7 @@ export class AuthService {
   logout(): void {
     localStorage.removeItem(CLAVE_TOKEN);
     localStorage.removeItem(CLAVE_USUARIO);
+    this.sesion.set(false);
   }
 
   getToken(): string | null {
@@ -61,6 +65,6 @@ export class AuthService {
   }
 
   estaAutenticado(): boolean {
-    return Boolean(this.getToken() && this.getUsuario());
+    return Boolean(this.getToken() && this.getUsuario()?.rol === 'admin');
   }
 }

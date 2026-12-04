@@ -93,6 +93,7 @@ Base URL: `http://localhost:3000`.
 | `POST` | `/reservas` | Token | Crear reserva para el usuario del token |
 | `PATCH` | `/reservas/:id` | Admin | Aprobar o rechazar (`{ "estado": "aprobada" }`) |
 | `DELETE` | `/reservas/:id` | Token | Cancelar; el estudiante solo las suyas |
+| `GET` | `/usuarios` | Admin | Lista los IDs y nombres para identificar a los titulares de reservas |
 | `GET` | `/usuarios/:id` | Token | Perfil propio o cualquier perfil si es admin |
 | `GET` | `/estadisticas` | Admin | Totales por estado y por laboratorio |
 | `GET` | `/health` | Público | Comprobación rápida del servicio |
@@ -106,7 +107,7 @@ Todas las rutas privadas de reservas requieren JWT, incluso sin filtro usuarioId
 
 Las respuestas públicas contienen únicamente id, codigo, laboratorioId, fecha,
 horaInicio, horaFin y estado. No incluyen usuarioId, motivo ni datos personales.
-Vue y Next deben usar estas rutas para sus consultas públicas de reservas.
+Vue, Next y el detalle público de React usan estas rutas para consultar disponibilidad o estado.
 
 ## Autenticación
 
@@ -185,7 +186,7 @@ Si se intenta el mismo laboratorio, fecha y horario, el servidor responde
 
 ## Pruebas de la API
 
-Ejecutar `npm test` desde api-express: 20 pruebas HTTP con una base temporal,
+Ejecutar `npm test` desde api-express: 21 pruebas HTTP con una base temporal,
 sin modificar los datos del grupo. Desde la raíz: `node --test core-js/*.test.js`
 (28 pruebas). No necesitan un servidor ya iniciado.
 

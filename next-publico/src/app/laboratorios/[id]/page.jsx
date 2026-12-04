@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import NoEncontrado from '../../not-found';
+import { notFound } from 'next/navigation';
 
 const API_URL = process.env.API_URL || 'http://localhost:3000';
 
@@ -26,9 +26,12 @@ function obtenerRangoSemana(fecha = new Date()) {
 }
 
 async function obtenerDetalle(id) {
+    const laboratorioId = Number(id);
+    if (!/^\d+$/.test(id) || !Number.isSafeInteger(laboratorioId) || laboratorioId < 1) return null;
+    const query = new URLSearchParams({ laboratorioId: String(laboratorioId), estado: 'aprobada' });
     const [labRes, reservasRes] = await Promise.all([
-        fetch(`${API_URL}/laboratorios/${id}`, { cache: 'no-store' }),
-        fetch(`${API_URL}/reservas?laboratorioId=${id}`, { cache: 'no-store' }),
+        fetch(`${API_URL}/laboratorios/${laboratorioId}`, { cache: 'no-store' }),
+        fetch(`${API_URL}/reservas/publicas/disponibilidad?${query}`, { cache: 'no-store' }),
     ]);
 
     if (labRes.status === 404) return null;
@@ -42,7 +45,7 @@ async function obtenerDetalle(id) {
     const reservas = await reservasRes.json();
     const { inicio, fin } = obtenerRangoSemana();
     const aprobadas = reservas.filter(
-        (r) => r.estado === 'aprobada' && r.fecha >= inicio && r.fecha <= fin,
+        (r) => r.fecha >= inicio && r.fecha <= fin,
     );
 
     return { laboratorio, aprobadas };
@@ -61,7 +64,7 @@ export default async function DetalleLaboratorioContenido({ params }) {
     const data = await obtenerDetalle(id);
 
     if (!data) {
-        return <NoEncontrado />;
+        notFound();
     }
 
     const { laboratorio, aprobadas } = data;
@@ -87,7 +90,7 @@ export default async function DetalleLaboratorioContenido({ params }) {
                     <ul className="list-disc pl-5 space-y-1">
                         {aprobadas.map((res) => (
                             <li key={res.id}>
-                                <strong>{res.codigo}</strong> — {res.fecha} ({res.horaInicio} a {res.horaFin}) — {res.motivo}
+                                <strong>{res.codigo}</strong> — {res.fecha} ({res.horaInicio} a {res.horaFin})
                             </li>
                         ))}
                     </ul>

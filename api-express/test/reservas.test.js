@@ -20,7 +20,7 @@ const datos = () => ({
   usuarios: [
     { id: 1, rol: 'admin', correo: 'admin1@utp.edu.pe', password },
     { id: 3, rol: 'estudiante', correo: 'u20231234@utp.edu.pe', password },
-    { id: 4, rol: 'estudiante' },
+    { id: 4, nombre: 'Estudiante de prueba', rol: 'estudiante' },
   ],
   laboratorios: [
     { id: 1, nombre: 'Lab 1', sede: 'Lima', estado: 'disponible' },
@@ -105,6 +105,16 @@ test('consultas privadas y escritura sin token devuelven 401', async () => {
     assert.equal((await peticion(ruta, { usuario: null })).status, 401);
   }
   assert.equal((await peticion('/reservas', { usuario: null, method: 'POST', body: nueva() })).status, 401);
+});
+
+test('solo el administrador lista los nombres de usuario y no recibe credenciales', async () => {
+  assert.equal((await peticion('/usuarios', { usuario: null })).status, 401);
+  assert.equal((await peticion('/usuarios')).status, 403);
+  const r = await peticion('/usuarios', { usuario: 1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.length, 3);
+  assert.deepEqual(r.data.find(usuario => usuario.id === 4), { id: 4, nombre: 'Estudiante de prueba' });
+  assert.ok(r.data.every(usuario => Object.keys(usuario).every(campo => ['id', 'nombre'].includes(campo))));
 });
 test('estudiante solo ve sus reservas incluso sin filtro; admin ve todas', async () => {
   assert.deepEqual((await peticion('/reservas')).data.map(r => r.id), [1]);

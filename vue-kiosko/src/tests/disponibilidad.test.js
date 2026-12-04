@@ -8,7 +8,17 @@ const labs = [
   { id: 2, nombre: 'Lab Sur', sede: 'Sur', capacidad: 20, estado: 'disponible' },
 ];
 let reservas;
-const mockFetch = vi.fn(async url => ({ ok: true, json: async () => url.includes('/laboratorios') ? labs : reservas }));
+const mockFetch = vi.fn(async (url, opciones) => {
+  if (new Headers(opciones?.headers).has('Authorization')) {
+    throw new Error('El kiosko debe consultar el API sin un token.');
+  }
+  const { pathname, searchParams } = new URL(url);
+  if (pathname === '/laboratorios') return { ok: true, json: async () => labs };
+  if (pathname === '/reservas/publicas/disponibilidad' && searchParams.get('fecha') === fechaEnLima()) {
+    return { ok: true, json: async () => reservas };
+  }
+  return { ok: false, status: 401 };
+});
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-27T15:00:00Z'));

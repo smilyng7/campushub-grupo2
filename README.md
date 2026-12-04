@@ -54,7 +54,7 @@ npm install
 npm start
 ```
 
-Abre React, inicia sesión con una cuenta de estudiante y crea una reserva. En Angular, entra a **Reservas** y aprueba o rechaza la solicitud. Regresa a React y pulsa **Actualizar reservas** para consultar el nuevo estado.
+Con Express activo, abre React, inicia sesión con una cuenta de estudiante y crea una reserva. En Angular, inicia sesión con una cuenta de administrador, entra a **Reservas** y aprueba o rechaza la solicitud. Regresa a React y pulsa **Actualizar reservas** para consultar el nuevo estado.
 
 Credenciales simuladas para desarrollo:
 
@@ -78,7 +78,7 @@ están en [`api-express/readme.md`](./api-express/readme.md).
 
 ## Fuente de datos
 
-`api-mock/db.json` es la base de datos de desarrollo usada por json-server en los avances 1 a 4. En el avance 5, la persistencia real está en `api-express/src/data/db.json`. React y Angular consultan el API en el puerto 3000; sus vistas no deben importar el JSON directamente. React puede apuntar a otra dirección configurando `VITE_API_URL`. El inicio de sesión simulado guarda únicamente el perfil autenticado en el `localStorage` del navegador; las reservas se persisten mediante el API.
+`api-mock/db.json` es la base de datos usada por json-server en los avances 1 a 4. En el avance 5, Express persiste los datos en `api-express/src/data/db.json` y escucha en el puerto 3000. React puede apuntar a otra dirección con `VITE_API_URL`. React y Angular guardan el perfil y el JWT en `localStorage`. Las reservas se persisten mediante la API.
 
 Para instrucciones del stack y pruebas HTTP de cada módulo, consulta su README enlazado arriba.
 
