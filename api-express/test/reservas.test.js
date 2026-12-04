@@ -4,6 +4,8 @@ import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 
 const carpeta = await mkdtemp(path.join(tmpdir(), 'campushub-test-'));
 process.env.DB_PATH = path.join(carpeta, 'db.json');
@@ -13,8 +15,13 @@ const { firmarToken } = await import('../src/middlewares/auth.js');
 const { mutarDb } = await import('../src/data/db.js');
 const tokens = Object.fromEntries([1, 3, 4].map(id => [id, firmarToken({ id, rol: id === 1 ? 'admin' : 'estudiante' })]));
 let server, base;
+const password = bcrypt.hashSync('clave-de-prueba', 4);
 const datos = () => ({
-  usuarios: [{ id: 1, rol: 'admin' }, { id: 3, rol: 'estudiante' }, { id: 4, rol: 'estudiante' }],
+  usuarios: [
+    { id: 1, rol: 'admin', correo: 'admin1@utp.edu.pe', password },
+    { id: 3, rol: 'estudiante', correo: 'u20231234@utp.edu.pe', password },
+    { id: 4, rol: 'estudiante' },
+  ],
   laboratorios: [
     { id: 1, nombre: 'Lab 1', sede: 'Lima', estado: 'disponible' },
     { id: 2, nombre: 'Lab 2', sede: 'Lima', estado: 'mantenimiento' },
@@ -26,9 +33,10 @@ const datos = () => ({
   ],
 });
 const nueva = (extra = {}) => ({ laboratorioId: 1, fecha: '2026-12-21', horaInicio: '08:00', horaFin: '10:00', motivo: 'Trabajo', ...extra });
-async function peticion(ruta, { usuario = 3, method = 'GET', body } = {}) {
+async function peticion(ruta, { usuario = 3, authorization, method = 'GET', body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (usuario !== null) headers.Authorization = `Bearer ${tokens[usuario]}`;
+  if (authorization !== undefined) headers.Authorization = authorization;
   const respuesta = await fetch(`${base}${ruta}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: respuesta.status, data: respuesta.status === 204 ? null : await respuesta.json() };
 }
@@ -36,6 +44,61 @@ const crear = (body = nueva()) => peticion('/reservas', { method: 'POST', body }
 before(async () => { server = crearApp().listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); base = `http://127.0.0.1:${server.address().port}`; });
 beforeEach(async () => { await writeFile(process.env.DB_PATH, JSON.stringify(datos())); });
 after(async () => { await new Promise(r => server.close(r)); await rm(carpeta, { recursive: true, force: true }); });
+
+test('login con bcrypt entrega JWT de dos horas y perfil sin contraseña', async () => {
+  const r = await peticion('/auth/login', {
+    usuario: null, method: 'POST',
+    body: { correo: ' U20231234@UTP.EDU.PE ', password: 'clave-de-prueba' },
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.usuario, { id: 3, rol: 'estudiante', correo: 'u20231234@utp.edu.pe' });
+  const datosToken = jwt.verify(r.data.token, process.env.JWT_SECRETO, { algorithms: ['HS256'] });
+  assert.equal(datosToken.id, 3);
+  assert.equal(datosToken.rol, 'estudiante');
+  assert.equal(datosToken.exp - datosToken.iat, 7200);
+  const sesion = { authorization: `bearer ${r.data.token}` };
+  assert.deepEqual((await peticion('/usuarios/3', sesion)).data, r.data.usuario);
+  assert.equal((await peticion('/usuarios/1', sesion)).status, 403);
+  assert.equal((await peticion('/laboratorios/1', { ...sesion, method: 'DELETE' })).status, 403);
+});
+
+test('login distingue credenciales inválidas de datos mal formados', async () => {
+  const login = (correo, password) => peticion('/auth/login', {
+    usuario: null, method: 'POST', body: { correo, password },
+  });
+  assert.equal((await login('u20231234@utp.edu.pe', 'incorrecta')).status, 401);
+  assert.equal((await login('inexistente@utp.edu.pe', 'clave-de-prueba')).status, 401);
+  for (const [correo, clave] of [
+    [['u20231234@utp.edu.pe'], 'clave-de-prueba'],
+    ['u20231234@utp.edu.pe', 123],
+    ['u20231234@utp.edu.pe', 'á'.repeat(37)],
+  ]) {
+    const r = await login(correo, clave);
+    assert.equal(r.status, 400);
+    assert.ok(r.data.errores.length);
+  }
+});
+
+test('perfil exige token vigente y permite a un administrador revisar otros perfiles', async () => {
+  const sesion = { id: 3, rol: 'estudiante' };
+  const firmar = (payload, opciones) => jwt.sign(payload, process.env.JWT_SECRETO, opciones);
+  const credencialesInvalidas = [
+    'token-invalido',
+    firmar(sesion, { expiresIn: -1 }),
+    firmar(sesion, { algorithm: 'HS384', expiresIn: '2h' }),
+    firmar({ ...sesion, rol: 'otro' }, { expiresIn: '2h' }),
+    firmar(sesion),
+  ];
+  for (const token of credencialesInvalidas) {
+    assert.equal((await peticion('/usuarios/3', { authorization: `Bearer ${token}` })).status, 401);
+  }
+  assert.equal((await peticion('/usuarios/3', { usuario: null })).status, 401);
+  assert.equal((await peticion('/usuarios/3', { authorization: `Bearer ${tokens[3]} extra` })).status, 401);
+  const r = await peticion('/usuarios/3', { usuario: 1 });
+  assert.equal(r.status, 200);
+  assert.equal('password' in r.data, false);
+  assert.equal((await peticion('/usuarios/999', { usuario: 1 })).status, 404);
+});
 
 test('consultas privadas y escritura sin token devuelven 401', async () => {
   for (const ruta of ['/reservas', '/reservas/1', '/reservas?usuarioId=3', '/estadisticas']) {

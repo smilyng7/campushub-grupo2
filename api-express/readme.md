@@ -2,7 +2,7 @@
 
 Backend REST de CampusHub construido con Express. Reemplaza a `json-server` en
 `http://localhost:3000` manteniendo el contrato de la sección 4 del proyecto,
-pero ahora con autenticación JWT, contraseñas cifradas con bcrypt, validaciones
+pero ahora con autenticación JWT, hashes de contraseñas con bcrypt, validaciones
 y reglas de negocio en el servidor.
 
 ## Iniciar
@@ -26,13 +26,13 @@ Variables de entorno opcionales:
 | Variable | Valor por defecto | Uso |
 |---|---|---|
 | `PORT` | `3000` | Puerto del API |
-| `JWT_SECRETO` | `cambia-este-secreto` | Secreto para firmar los JWT |
+| `JWT_SECRETO` | Aleatorio por proceso | Secreto para firmar los JWT. Configúralo si necesitas mantener las sesiones tras reiniciar. |
 | `DB_PATH` | `src/data/db.json` | Archivo de persistencia |
 
 Ejemplo en PowerShell:
 
 ```powershell
-$env:JWT_SECRETO = 'un-secreto-largo-del-grupo'
+$env:JWT_SECRETO = node -p "require('node:crypto').randomBytes(32).toString('hex')"
 npm start
 ```
 
@@ -58,7 +58,7 @@ dos peticiones simultáneas no generen IDs o códigos repetidos.
 
 ## Credenciales de prueba
 
-Las contraseñas de `src/data/db.json` están cifradas con bcrypt.
+El archivo `src/data/db.json` almacena hashes bcrypt de las contraseñas.
 
 | Rol | Correo | Contraseña |
 |---|---|---|
@@ -67,8 +67,8 @@ Las contraseñas de `src/data/db.json` están cifradas con bcrypt.
 | Estudiante | `u20231234@utp.edu.pe` | `est123` |
 | Estudiante | `u20235678@utp.edu.pe` | `est123` |
 
-Para restaurar los datos iniciales desde `api-mock/db.json` y volver a cifrar
-las contraseñas:
+Para restaurar los datos iniciales desde `api-mock/db.json` y volver a generar
+los hashes:
 
 ```powershell
 npm run seed
@@ -106,7 +106,7 @@ Todas las rutas privadas de reservas requieren JWT, incluso sin filtro usuarioId
 
 Las respuestas públicas contienen únicamente id, codigo, laboratorioId, fecha,
 horaInicio, horaFin y estado. No incluyen usuarioId, motivo ni datos personales.
-Vue y Next deben migrar a estas rutas; ver `../BLOQUE_3_ALFRED.md`.
+Vue y Next deben usar estas rutas para sus consultas públicas de reservas.
 
 ## Autenticación
 
@@ -116,9 +116,11 @@ El token se envía en la cabecera:
 Authorization: Bearer <token>
 ```
 
-El JWT contiene `id` y `rol`, y vence en 2 horas. Los permisos se aplican con
-los middlewares `verificarToken`, `soloAdmin`, `registrarPeticion` y el
-manejador de errores centralizado.
+El JWT contiene `id` y `rol`, y vence en 2 horas. `verificarToken` valida la
+sesión y `soloAdmin` comprueba el rol. Para incorporar rutas privadas, aplica
+`verificarToken` antes de `soloAdmin`. En el router de reservas, registra las
+consultas públicas antes del middleware de sesión. `GET /usuarios/:id` devuelve
+solo los campos del perfil y admite al titular de la cuenta o a un admin.
 
 Ejemplo de login y consulta protegida:
 
@@ -181,9 +183,9 @@ Invoke-RestMethod -Method Post `
 Si se intenta el mismo laboratorio, fecha y horario, el servidor responde
 `409` aunque las peticiones lleguen al mismo tiempo.
 
-## Pruebas del bloque 3
+## Pruebas de la API
 
-Ejecutar `npm test` desde api-express: 17 pruebas HTTP con una base temporal,
+Ejecutar `npm test` desde api-express: 20 pruebas HTTP con una base temporal,
 sin modificar los datos del grupo. Desde la raíz: `node --test core-js/*.test.js`
 (28 pruebas). No necesitan un servidor ya iniciado.
 

@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { esCorreoUTP } from '../../../core-js/validadores.js';
 import { leerDb } from '../data/db.js';
 import { firmarToken } from '../middlewares/auth.js';
 import { HttpError, errorValidacion } from '../utils/http.js';
@@ -12,12 +13,16 @@ export const perfilPublico = (usuario) => ({
 });
 
 export async function iniciarSesion(req, res) {
-  const correo = String(req.body?.correo ?? '').trim().toLowerCase();
-  const password = String(req.body?.password ?? '');
+  const { correo: correoEnviado, password } = req.body ?? {};
+  const correo = typeof correoEnviado === 'string' ? correoEnviado.trim().toLowerCase() : '';
   const errores = [];
 
-  if (!correo) errores.push('El correo es obligatorio.');
-  if (!password) errores.push('La contraseña es obligatoria.');
+  if (!esCorreoUTP(correo)) errores.push('Ingresa un correo institucional válido.');
+  if (typeof password !== 'string' || !password) {
+    errores.push('La contraseña es obligatoria y debe ser texto.');
+  } else if (Buffer.byteLength(password, 'utf8') > 72) {
+    errores.push('La contraseña debe ocupar como máximo 72 bytes.');
+  }
   if (errores.length) throw errorValidacion(errores);
 
   const db = await leerDb();
