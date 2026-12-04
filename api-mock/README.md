@@ -1,5 +1,9 @@
 # API de desarrollo (json-server)
 
+> En el avance 5 este servicio se apaga y se reemplaza por
+> [`api-express`](../api-express/readme.md), que mantiene el mismo contrato en
+> el puerto 3000 pero agrega JWT, bcrypt y reglas de negocio en el servidor.
+
 Este servicio REST es la fuente compartida de datos para React y Angular durante el desarrollo. Lee y persiste cambios en [`db.json`](./db.json); los portales deben acceder a los datos mediante HTTP, no importar el archivo directamente.
 
 ## Iniciar

@@ -24,7 +24,7 @@ El flujo principal es: un estudiante consulta el catálogo y crea una reserva en
 | [`core-js/`](./core-js/) | Modelos, validadores y funciones de dominio reutilizadas | Incluido en la guía de React |
 | `vue-kiosko/` | Disponibilidad diaria, filtros y actualización cada 30 s | `vue-kiosko/readme.md` |
 | `next-publico/` | Catálogo, detalle SSR y consulta por código | `next-publico/readme.md` |
-| `api-express/` | Backend pendiente del avance 5 | No se requiere para los avances 3 y 4 |
+| [`api-express/`](./api-express/) | Backend real con Express, JWT y `db.json` (avance 5) | [`api-express/readme.md`](./api-express/readme.md) |
 
 ## Ejecutar el flujo principal
 
@@ -61,9 +61,24 @@ Credenciales simuladas para desarrollo:
 - Estudiante: `u20231234@utp.edu.pe` / `est123`
 - Administrador: `admin1@utp.edu.pe` / `admin123`
 
+### Avance 5: usar el backend Express
+
+Detén `api-mock` y levanta el backend real en el mismo puerto:
+
+```powershell
+cd api-express
+npm install
+npm start
+```
+
+El contrato se mantiene en `http://localhost:3000`, pero el login pasa a
+`POST /auth/login` y las operaciones protegidas requieren
+`Authorization: Bearer <token>`. Los detalles de endpoints, permisos y pruebas
+están en [`api-express/readme.md`](./api-express/readme.md).
+
 ## Fuente de datos
 
-`api-mock/db.json` es la base de datos de desarrollo usada por el servidor API. React y Angular consultan el API en el puerto 3000; sus vistas no deben importar el JSON directamente. React puede apuntar a otra dirección configurando `VITE_API_URL`. El inicio de sesión simulado guarda únicamente el perfil autenticado en el `localStorage` del navegador; las reservas se persisten mediante el API.
+`api-mock/db.json` es la base de datos de desarrollo usada por json-server en los avances 1 a 4. En el avance 5, la persistencia real está en `api-express/src/data/db.json`. React y Angular consultan el API en el puerto 3000; sus vistas no deben importar el JSON directamente. React puede apuntar a otra dirección configurando `VITE_API_URL`. El inicio de sesión simulado guarda únicamente el perfil autenticado en el `localStorage` del navegador; las reservas se persisten mediante el API.
 
 Para instrucciones del stack y pruebas HTTP de cada módulo, consulta su README enlazado arriba.
 
@@ -117,7 +132,7 @@ Los datos originales incluyen fechas históricas; Vue muestra el día actual y N
 - Next: `npm run lint` y `npm run build`. Se verifican rutas existentes y no encontradas por HTTP y contenido SSR.
 
 Las pruebas de componentes utilizan DOM simulado. El ensayo visual completo en las cinco interfaces queda a cargo del equipo antes de sustentar. Angular mantiene una advertencia de tamaño del bundle, que no impide compilar.
-La autenticación es simulada y el API es json-server, como corresponde a estos avances. Las reglas y permisos del servidor con JWT corresponden al avance 5. La validación previa a crear en React no evita por sí sola solicitudes simultáneas de dos navegadores; el backend final deberá resolver esa concurrencia.
+En los avances 1 a 4 la autenticación es simulada y el API es json-server. En el avance 5, `api-express` sustituye a json-server con JWT, bcrypt y permisos por rol. La validación previa a crear en React no evita por sí sola solicitudes simultáneas de dos navegadores; el backend final deberá resolver esa concurrencia.
 
 ## Asistencia y participación
 
