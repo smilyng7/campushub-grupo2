@@ -9,12 +9,15 @@ import { leerDb } from '../data/db.js';
 export async function obtenerEstadisticas(req, res) {
   const db = await leerDb();
 
-  const ocupacion = ocupacionPorLaboratorio(db.reservas);
+  const reservas = db.reservas.map((r) => ({ ...r, laboratorioId: String(r.laboratorioId) }));
+  const laboratorios = db.laboratorios.map((l) => ({ ...l, id: String(l.id) }));
+  const ocupacion = ocupacionPorLaboratorio(reservas);
+  for (const lab of laboratorios) if (!ocupacion.has(lab.id)) ocupacion.set(lab.id, 0);
   const ranking = rankingLaboratoriosMasReservados(
-    db.laboratorios,
-    db.reservas,
+    laboratorios,
+    reservas,
   ).map((laboratorio) => ({
-    laboratorioId: laboratorio.id,
+    laboratorioId: db.laboratorios.find((l) => String(l.id) === laboratorio.id).id,
     nombre: laboratorio.nombre,
     sede: laboratorio.sede,
     totalReservas: laboratorio.totalReservas,

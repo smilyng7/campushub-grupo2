@@ -87,9 +87,9 @@ Base URL: `http://localhost:3000`.
 | `PUT` | `/laboratorios/:id` | Admin | Actualizar completo |
 | `PATCH` | `/laboratorios/:id` | Admin | Cambio parcial (estado, etc.) |
 | `DELETE` | `/laboratorios/:id` | Admin | Eliminar |
-| `GET` | `/reservas` | Público | Lista; admite `?laboratorioId=`, `?fecha=`, `?estado=` y `?codigo=` |
+| `GET` | `/reservas` | Token (propias; admin todas) | Lista; admite `?laboratorioId=`, `?fecha=`, `?estado=` y `?codigo=` |
 | `GET` | `/reservas?usuarioId=` | Token | Solo el propio usuario o un admin |
-| `GET` | `/reservas/:id` | Público | Detalle de una reserva |
+| `GET` | `/reservas/:id` | Propietario o admin | Detalle de una reserva |
 | `POST` | `/reservas` | Token | Crear reserva para el usuario del token |
 | `PATCH` | `/reservas/:id` | Admin | Aprobar o rechazar (`{ "estado": "aprobada" }`) |
 | `DELETE` | `/reservas/:id` | Token | Cancelar; el estudiante solo las suyas |
@@ -97,9 +97,16 @@ Base URL: `http://localhost:3000`.
 | `GET` | `/estadisticas` | Admin | Totales por estado y por laboratorio |
 | `GET` | `/health` | Público | Comprobación rápida del servicio |
 
-`GET /reservas` sin `usuarioId` se mantiene público porque lo consumen el
-kiosko Vue y el portal SSR de Next.js. Las escrituras y la consulta por usuario
-sí exigen JWT.
+Todas las rutas privadas de reservas requieren JWT, incluso sin filtro usuarioId.
+
+| Método | Ruta pública | Resultado |
+|---|---|---|
+| GET | `/reservas/publicas/disponibilidad?fecha=2026-12-20&laboratorioId=1` | Arreglo de reservas pendientes/aprobadas; filtros opcionales `fecha`, `laboratorioId`, `estado` |
+| GET | `/reservas/publicas/codigo/RES-0001` | Una reserva por código (también rechazada), o 404 |
+
+Las respuestas públicas contienen únicamente id, codigo, laboratorioId, fecha,
+horaInicio, horaFin y estado. No incluyen usuarioId, motivo ni datos personales.
+Vue y Next deben migrar a estas rutas; ver `../BLOQUE_3_ALFRED.md`.
 
 ## Autenticación
 
@@ -173,3 +180,17 @@ Invoke-RestMethod -Method Post `
 
 Si se intenta el mismo laboratorio, fecha y horario, el servidor responde
 `409` aunque las peticiones lleguen al mismo tiempo.
+
+## Pruebas del bloque 3
+
+Ejecutar `npm test` desde api-express: 17 pruebas HTTP con una base temporal,
+sin modificar los datos del grupo. Desde la raíz: `node --test core-js/*.test.js`
+(28 pruebas). No necesitan un servidor ya iniciado.
+
+Los correlativos de reservas se guardan en `secuencias` dentro del JSON y se
+conservan al cancelar y reiniciar. La cola protege un único proceso Node;
+no ejecutar varios servidores compartiendo el mismo archivo. `npm run seed`
+restaura todos los datos y reinicia deliberadamente los correlativos.
+
+Las estadísticas cuentan todas las reservas existentes, incluidas rechazadas;
+la ocupación es un conteo de reservas, no un porcentaje de horas ocupadas.

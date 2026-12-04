@@ -12,6 +12,7 @@ const dbVacia = () => ({ usuarios: [], laboratorios: [], reservas: [] });
 
 function normalizar(db) {
   return {
+    ...db,
     usuarios: Array.isArray(db?.usuarios) ? db.usuarios : [],
     laboratorios: Array.isArray(db?.laboratorios) ? db.laboratorios : [],
     reservas: Array.isArray(db?.reservas) ? db.reservas : [],

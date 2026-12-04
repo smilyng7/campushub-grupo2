@@ -4,6 +4,7 @@ import { leerDb, mutarDb } from '../data/db.js';
 import { HttpError, errorValidacion } from '../utils/http.js';
 import {
   validarEstadoReserva,
+  validarFiltrosReserva,
   validarReserva,
 } from '../utils/validacion.js';
 
@@ -29,9 +30,13 @@ const buscarCruce = (reservas, candidata, idExcluido = null) => reservas.find((o
 });
 
 export async function listarReservas(req, res) {
+  const errores = validarFiltrosReserva(req.query);
+  if (errores.length) throw errorValidacion(errores);
   const db = await leerDb();
   const { usuarioId, laboratorioId, fecha, estado, codigo } = req.query;
-  let reservas = [...db.reservas];
+  let reservas = req.usuario.rol === 'admin'
+    ? [...db.reservas]
+    : db.reservas.filter((r) => mismaReferencia(r.usuarioId, req.usuario.id));
 
   if (usuarioId !== undefined) {
     const usuarioSolicitado = Number(usuarioId);
@@ -80,6 +85,9 @@ export async function obtenerReserva(req, res) {
   const reserva = buscarReserva(db, id);
   if (!reserva) throw new HttpError(404, 'La reserva no existe.');
 
+  if (req.usuario.rol !== 'admin' && !mismaReferencia(reserva.usuarioId, req.usuario.id)) {
+    throw new HttpError(403, 'Solo puedes consultar tus propias reservas.');
+  }
   return res.json(reserva);
 }
 
@@ -93,6 +101,9 @@ export async function crearReserva(req, res) {
   }
 
   const reserva = await mutarDb((db) => {
+    if (!db.usuarios.some((u) => mismaReferencia(u.id, usuarioId))) {
+      throw new HttpError(401, 'El usuario de la sesión ya no existe.');
+    }
     const laboratorio = db.laboratorios.find(
       (actual) => Number(actual.id) === resultado.datos.laboratorioId,
     );
@@ -121,15 +132,16 @@ export async function crearReserva(req, res) {
       );
     }
 
-    const id = db.reservas.reduce(
-      (mayor, actual) => Math.max(mayor, Number(actual.id) || 0),
-      0,
-    ) + 1;
-    const ultimoCodigo = db.reservas.reduce((mayor, actual) => {
-      const numero = Number(String(actual.codigo ?? '').replace(/^RES-/, ''));
-      return Number.isFinite(numero) ? Math.max(mayor, numero) : mayor;
-    }, 0);
+    // Persistir los máximos evita reutilizar identificadores tras una cancelación.
+    const secuencia = db.secuencias ??= {};
+    const ultimoId = Math.max(Number(secuencia.reservaId) || 0,
+      ...db.reservas.map((r) => Number(r.id) || 0));
+    const ultimoCodigo = Math.max(Number(secuencia.reservaCodigo) || 0,
+      ...db.reservas.map((r) => Number(/^RES-(\d+)$/.exec(r.codigo)?.[1]) || 0));
+    const id = ultimoId + 1;
     const siguienteCodigo = crearGeneradorCodigo('RES', ultimoCodigo + 1);
+    secuencia.reservaId = id;
+    secuencia.reservaCodigo = ultimoCodigo + 1;
 
     const nueva = {
       id,
@@ -162,7 +174,12 @@ export async function cambiarEstadoReserva(req, res) {
     const actual = buscarReserva(db, id);
     if (!actual) throw new HttpError(404, 'La reserva no existe.');
 
-    if (resultado.datos.estado === 'aprobada') {
+    if (resultado.datos.estado !== 'rechazada') {
+      const laboratorio = db.laboratorios.find((l) => mismaReferencia(l.id, actual.laboratorioId));
+      if (!laboratorio) throw new HttpError(404, 'El laboratorio indicado no existe.');
+      if (laboratorio.estado !== 'disponible') {
+        throw new HttpError(409, 'El laboratorio está en mantenimiento.');
+      }
       const candidata = new Reserva({
         ...actual,
         laboratorioId: Number(actual.laboratorioId),
@@ -205,6 +222,12 @@ export async function cancelarReserva(req, res) {
       );
     }
 
+    // También conservar máximos de datos importados antes de su primera creación.
+    const secuencia = db.secuencias ??= {};
+    secuencia.reservaId = Math.max(Number(secuencia.reservaId) || 0,
+      ...db.reservas.map((r) => Number(r.id) || 0));
+    secuencia.reservaCodigo = Math.max(Number(secuencia.reservaCodigo) || 0,
+      ...db.reservas.map((r) => Number(/^RES-(\d+)$/.exec(r.codigo)?.[1]) || 0));
     db.reservas.splice(indice, 1);
   });
 

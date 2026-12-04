@@ -77,6 +77,9 @@ export function validarLaboratorio(datos = {}, { parcial = false } = {}) {
  * los determina el servidor a partir del token y de las reglas de negocio.
  */
 export function validarReserva(datos = {}) {
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) {
+    return { valido: false, errores: ['Envía un objeto JSON con los datos de la reserva.'] };
+  }
   const errores = [];
   const laboratorioId = Number(datos.laboratorioId);
   const fecha = normalizarTexto(datos.fecha);
@@ -84,10 +87,10 @@ export function validarReserva(datos = {}) {
   const horaFin = normalizarTexto(datos.horaFin);
   const motivo = normalizarTexto(datos.motivo);
 
-  if (!Number.isInteger(laboratorioId) || laboratorioId <= 0) {
+  if (!esIdPositivo(datos.laboratorioId)) {
     errores.push('El laboratorioId debe ser un entero positivo.');
   }
-  if (!esFecha(fecha)) {
+  if (!esFechaReal(fecha)) {
     errores.push('La fecha debe tener el formato AAAA-MM-DD.');
   }
   if (!esHora(horaInicio)) {
@@ -125,3 +128,30 @@ export function validarEstadoReserva(estado) {
 }
 
 export { ESTADOS_LABORATORIO, ESTADOS_RESERVA };
+
+// Complementa la expresión regular del núcleo con el calendario real.
+export function esFechaReal(fecha) {
+  if (typeof fecha !== 'string' || !esFecha(fecha)) return false;
+  const dia = new Date(`${fecha}T00:00:00.000Z`);
+  return Number.isFinite(dia.getTime()) && dia.toISOString().slice(0, 10) === fecha;
+}
+
+function esIdPositivo(valor) {
+  return (typeof valor === 'number' || typeof valor === 'string')
+    && /^\d+$/.test(String(valor)) && Number.isSafeInteger(Number(valor)) && Number(valor) > 0;
+}
+
+export function validarFiltrosReserva(filtros) {
+  const errores = [];
+  for (const campo of ['usuarioId', 'laboratorioId']) {
+    if (filtros[campo] !== undefined && !esIdPositivo(filtros[campo])) {
+      errores.push(`${campo} debe ser un entero positivo.`);
+    }
+  }
+  if (filtros.fecha !== undefined && !esFechaReal(filtros.fecha)) errores.push('La fecha no es válida.');
+  if (filtros.estado !== undefined && !ESTADOS_RESERVA.includes(filtros.estado)) errores.push('El estado no es válido.');
+  if (filtros.codigo !== undefined && (typeof filtros.codigo !== 'string' || !/^RES-\d{4,}$/.test(filtros.codigo))) {
+    errores.push('El código debe tener el formato RES-0001.');
+  }
+  return errores;
+}
